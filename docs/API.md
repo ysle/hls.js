@@ -126,6 +126,7 @@ See [API Reference](https://hlsjs-dev.video-dev.org/api-docs/) for a complete li
   - [`maxAudioFramesDrift`](#maxaudioframesdrift)
   - [`forceKeyFrameOnDiscontinuity`](#forcekeyframeondiscontinuity)
   - [`handleMpegTsVideoIntegrityErrors`](#handlempegtsvideointegrityerrors)
+  - [`stripAvcRecoveryPointSei`](#stripavcrecoverypointsei)
   - [`abrEwmaFastLive`](#abrewmafastlive)
   - [`abrEwmaSlowLive`](#abrewmaslowlive)
   - [`abrEwmaFastVoD`](#abrewmafastvod)
@@ -551,6 +552,7 @@ var config = {
   maxAudioFramesDrift: 1,
   forceKeyFrameOnDiscontinuity: true,
   handleMpegTsVideoIntegrityErrors: 'process',
+  stripAvcRecoveryPointSei: false,
   abrEwmaFastLive: 3.0,
   abrEwmaSlowLive: 9.0,
   abrEwmaFastVoD: 3.0,
@@ -1621,6 +1623,12 @@ Controls how corrupted video data is handled based on MPEG-TS integrity checks.
 - `'skip'`: Discards corrupted video data to prevent potential playback issues.
 
 This parameter accepts a string with possible values: `'process'` | `'skip'`.
+
+### `stripAvcRecoveryPointSei`
+
+(default: `false`)
+
+Removes immediate H.264 recovery-point SEI messages from non-IDR samples when transmuxing MPEG-TS. This works around green frames on seek in some Chromium versions when decoding interlaced H.264. The affected recovery points are no longer available as seek targets and the stream needs usable IDR frames. fMP4 input and other SEI messages are unaffected.
 
 ### `abrEwmaFastLive`
 

@@ -4533,6 +4533,7 @@ export enum MetadataSchema {
 export type MP4RemuxerConfig = {
     stretchShortVideoTrack: boolean;
     maxAudioFramesDrift: number;
+    stripAvcRecoveryPointSei: boolean;
 };
 
 // Warning: (ae-missing-release-tag) "NetworkComponentAPI" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)

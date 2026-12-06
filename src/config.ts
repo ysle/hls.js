@@ -203,6 +203,7 @@ export type LevelControllerConfig = {
 export type MP4RemuxerConfig = {
   stretchShortVideoTrack: boolean;
   maxAudioFramesDrift: number;
+  stripAvcRecoveryPointSei: boolean;
 };
 
 export type IFrameControllerConfig = {
@@ -501,6 +502,7 @@ export const hlsDefaultConfig: HlsConfig = {
   licenseResponseCallback: undefined, // used by eme-controller
   stretchShortVideoTrack: false, // used by mp4-remuxer
   maxAudioFramesDrift: 1, // used by mp4-remuxer
+  stripAvcRecoveryPointSei: false, // used by mp4-remuxer
   forceKeyFrameOnDiscontinuity: true, // used by ts-demuxer
   handleMpegTsVideoIntegrityErrors: 'process', // used by ts-demuxer
   abrEwmaFastLive: 3, // used by abr-controller

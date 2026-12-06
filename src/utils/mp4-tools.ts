@@ -2001,6 +2001,82 @@ export function discardEPB(data: Uint8Array): Uint8Array {
   return newData;
 }
 
+// Remove only immediate AVC recovery points (recovery_frame_cnt == 0).
+export function stripAvcRecoveryPointSei(
+  nalu: Uint8Array,
+): Uint8Array | undefined {
+  const rbsp = discardEPB(nalu);
+  const end = rbsp.length - 1;
+  if (end < 1 || rbsp[end] !== 0x80) {
+    return nalu;
+  }
+
+  let filtered: Uint8Array | undefined;
+  let written = 1;
+  let copyFrom = 0;
+  let offset = 1;
+  while (offset < end) {
+    const start = offset;
+    let type = 0;
+    while (rbsp[offset] === 0xff) {
+      type += rbsp[offset++];
+    }
+    if (offset >= end) {
+      return nalu;
+    }
+    type += rbsp[offset++];
+
+    let size = 0;
+    while (rbsp[offset] === 0xff) {
+      size += rbsp[offset++];
+    }
+    if (offset >= end) {
+      return nalu;
+    }
+    size += rbsp[offset++];
+    const next = offset + size;
+    if (next > end) {
+      return nalu;
+    }
+    // The unsigned Exp-Golomb code for zero begins with a one bit.
+    if (type === 6 && size > 0 && (rbsp[offset] & 0x80) !== 0) {
+      if (!filtered) {
+        filtered = new Uint8Array(rbsp.length);
+        filtered[0] = rbsp[0];
+        copyFrom = 1;
+      }
+      filtered.set(rbsp.subarray(copyFrom, start), written);
+      written += start - copyFrom;
+      copyFrom = next;
+    }
+    offset = next;
+  }
+  if (!filtered) {
+    return nalu;
+  }
+  if (written === 1 && copyFrom === end) {
+    return undefined;
+  }
+  filtered.set(rbsp.subarray(copyFrom), written);
+  written += rbsp.length - copyFrom;
+
+  // Restore emulation prevention for the retained RBSP.
+  const escaped = new Uint8Array(nalu.length);
+  escaped[0] = filtered[0];
+  let length = 1;
+  let zeros = 0;
+  for (let i = 1; i < written; i++) {
+    const byte = filtered[i];
+    if (zeros === 2 && byte <= 3) {
+      escaped[length++] = 3;
+      zeros = 0;
+    }
+    escaped[length++] = byte;
+    zeros = byte === 0 ? zeros + 1 : 0;
+  }
+  return escaped.subarray(0, length);
+}
+
 export function parseEmsg(data: Uint8Array): IEmsgParsingData {
   const version = data[0];
   let schemeIdUri: string = '';

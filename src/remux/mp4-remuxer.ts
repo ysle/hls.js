@@ -4,7 +4,11 @@ import { ErrorDetails, ErrorTypes } from '../errors';
 import { Events } from '../events';
 import { PlaylistLevelType } from '../types/loader';
 import { type ILogger, Logger } from '../utils/logger';
-import { types, writeUint32 } from '../utils/mp4-tools';
+import {
+  stripAvcRecoveryPointSei,
+  types,
+  writeUint32,
+} from '../utils/mp4-tools';
 import {
   timestampToString,
   toMsFromMpegTsClock,
@@ -682,10 +686,27 @@ export default class MP4Remuxer extends Logger implements Remuxer {
     let nbNalu = 0;
     let naluLen = 0;
     let dtsStep = firstDTS;
+    const stripRecoveryPoints =
+      this.config.stripAvcRecoveryPointSei && track.segmentCodec === 'avc';
     for (let i = 0; i < nbSamples; i++) {
       // compute total/avc sample length and nb of NAL units
       const sample = inputSamples[i];
       const units = sample.units;
+      if (stripRecoveryPoints && !units.some((unit) => unit.type === 5)) {
+        // Chrome may promote these non-IDR recovery points to seek targets,
+        // even when the MP4 sample is marked non-sync (crbug.com/593024632).
+        for (let j = units.length - 1; j >= 0; j--) {
+          const unit = units[j];
+          if (unit.type === 6) {
+            const data = stripAvcRecoveryPointSei(unit.data);
+            if (data) {
+              unit.data = data;
+            } else {
+              units.splice(j, 1);
+            }
+          }
+        }
+      }
       const nbUnits = units.length;
       let sampleLen = 0;
       for (let j = 0; j < nbUnits; j++) {

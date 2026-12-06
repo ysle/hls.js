@@ -8,6 +8,7 @@ import { PlaylistLevelType } from '../../../src/types/loader';
 import { ChunkMetadata } from '../../../src/types/transmuxer';
 import { logger } from '../../../src/utils/logger';
 import { findBox } from '../../../src/utils/mp4-tools';
+import type { HlsConfig } from '../../../src/config';
 import type { HlsEventEmitter } from '../../../src/events';
 import type {
   AudioSample,
@@ -26,10 +27,11 @@ const AAC_FRAME_DURATION = 1920; // 1024 samples at 48 kHz in 90 kHz ticks
 
 describe('mp4-remuxer', function () {
   let mp4Remuxer: MP4Remuxer;
+  let config: HlsConfig;
 
   beforeEach(function () {
     const observer: HlsEventEmitter = new EventEmitter() as HlsEventEmitter;
-    const config = { ...hlsDefaultConfig };
+    config = { ...hlsDefaultConfig };
     const typeSupported: TypeSupported = {
       mpeg: true,
       mp3: true,
@@ -40,6 +42,41 @@ describe('mp4-remuxer', function () {
 
   afterEach(function () {
     mp4Remuxer.destroy();
+  });
+
+  [false, true].forEach((enabled) => {
+    it(`only removes non-IDR AVC recovery messages when enabled (${enabled})`, function () {
+      config.stripAvcRecoveryPointSei = enabled;
+      const video = makeVideoTrack(90000, 0, 3);
+      const recoverySei = new Uint8Array([0x06, 0x06, 1, 0xc4, 0x80]);
+      video.samples.slice(0, 2).forEach((sample) => {
+        sample.units.unshift({ type: 6, data: recoverySei });
+      });
+
+      const result = remuxFragment(
+        mp4Remuxer,
+        0,
+        video,
+        makeAudioTrack(90000, 6),
+        0,
+      );
+      const payload = Array.from(findBox(result.video!.data2!, ['mdat'])[0]);
+      const encodedSei = [
+        0,
+        0,
+        0,
+        recoverySei.length,
+        ...Array.from(recoverySei),
+      ];
+      const encodedSlice = [0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0];
+      expect(payload).to.deep.equal([
+        ...encodedSei,
+        ...encodedSlice,
+        ...(enabled ? [] : encodedSei),
+        ...encodedSlice,
+        ...encodedSlice,
+      ]);
+    });
   });
 
   it('should find the lowest PTS in video samples', function () {

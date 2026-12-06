@@ -13,6 +13,7 @@ import {
   parseInitSegment,
   parseSEIMessageFromNALu,
   remuxVideoOnlyIFrameMoof,
+  stripAvcRecoveryPointSei,
   types,
   videoOnlyInitSegment,
 } from '../../../src/utils/mp4-tools';
@@ -57,6 +58,28 @@ describe('mp4-tools', function () {
     expect(discardEPB(escaped)).to.deep.equal(
       new Uint8Array([0x06, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02]),
     );
+  });
+
+  it('drops an SEI NAL containing only an immediate AVC recovery point', function () {
+    expect(
+      stripAvcRecoveryPointSei(new Uint8Array([0x06, 0x06, 1, 0xc4, 0x80])),
+    ).to.be.undefined;
+  });
+
+  it('preserves other SEI payloads and their emulation prevention', function () {
+    const leading = new Uint8Array([0x06, 1, 3, 0, 0, 3, 1]);
+    const trailing = new Uint8Array([0xff, 1, 1, 0x42, 0x80]);
+    const source = appendBytes(leading, new Uint8Array([6, 1, 0xc4]), trailing);
+    expect(stripAvcRecoveryPointSei(source)).to.deep.equal(
+      appendBytes(leading, trailing),
+    );
+  });
+
+  it('keeps delayed recovery points and malformed SEI NALs intact', function () {
+    const delayed = new Uint8Array([0x06, 6, 1, 0x50, 0x80]);
+    const malformed = new Uint8Array([0x06, 6, 1, 0xc4, 5, 2, 1, 0x80]);
+    expect(stripAvcRecoveryPointSei(delayed)).to.equal(delayed);
+    expect(stripAvcRecoveryPointSei(malformed)).to.equal(malformed);
   });
 
   it('reads tfhd default sample duration and size in declaration order', function () {
